@@ -2,6 +2,11 @@
 pipeline {
     agent any
 
+    environment {
+        NEXUS_URL = 'http://172.31.22.186:8081'
+        NEXUS_REPO = 'raw-hosted'
+    }
+
     stages {
 
         stage("Clean Workspace") {
@@ -30,6 +35,7 @@ pipeline {
             steps {
                 sh '''
                     python3 -m pip install -r requirements.txt
+                    python3 -m pip install pytest
                 '''
             }
         }
@@ -55,7 +61,7 @@ pipeline {
                 sh '''
                     mkdir -p dist
 
-                    zip -r dist/python-calculator.zip \
+                    zip -r dist/python-image-to-sound.zip \
                         calculator.py \
                         main.py \
                         requirements.txt
@@ -67,8 +73,33 @@ pipeline {
             steps {
                 sh '''
                     ls -lh dist/
-                    unzip -l dist/python-calculator.zip
+                    unzip -l dist/python-image-to-sound.zip
                 '''
+            }
+        }
+
+        stage("Nexus Upload") {
+            steps {
+                withCredentials([
+                    usernamePassword(
+                        credentialsId: 'nexus-credentials',
+                        usernameVariable: 'NEXUS_USER',
+                        passwordVariable: 'NEXUS_PASSWORD'
+                    )
+                ]) {
+                    sh '''
+                        set +x
+
+                        echo "Uploading Python artifact to Nexus..."
+
+                        curl --fail --show-error \
+                            -u "$NEXUS_USER:$NEXUS_PASSWORD" \
+                            --upload-file dist/python-image-to-sound.zip \
+                            "$NEXUS_URL/repository/$NEXUS_REPO/python-image-to-sound.zip"
+
+                        echo "Artifact uploaded successfully!"
+                    '''
+                }
             }
         }
     }
@@ -85,7 +116,7 @@ pipeline {
                              fingerprint: true
 
             echo 'Python CI pipeline completed successfully!'
-            echo 'Artifact generated and archived!'
+            echo 'Artifact uploaded to Nexus and archived in Jenkins!'
         }
 
         failure {
